@@ -122,3 +122,21 @@ pub fn decode(bytes: [u8]) -> Asset fails { Problem } {
     if data.len() != required(b, "byteLength")? { fail Problem { reason: "data URI length mismatch" } }
     geometry(root, data)?
 }
+
+/// Decode a separate .gltf and its one .bin supplied by the caller.
+/// The URI is metadata only. The caller selects both sources and owns their lifetime.
+pub fn decode_pair(json: [u8], data: [u8]) -> Asset fails { Problem } {
+    if data.len() > MAX_BYTES { fail Problem { reason: "binary input exceeds 16 MiB" } }
+    let doc = parse_doc(json)?
+    let root = doc.root()
+    validate(root)?
+    let buffers = field(root, "buffers")?
+    let b = item(buffers, 0)?
+    let uri = field(b, "uri")?
+    let .Some(name) = uri.as_str() else { fail Problem { reason: "expected external buffer name" } }
+    if name.is_empty() || name.starts_with("data:") {
+        fail Problem { reason: "expected a separate buffer" }
+    }
+    if required(b, "byteLength")? != data.len() { fail Problem { reason: "separate buffer length mismatch" } }
+    geometry(root, data)?
+}

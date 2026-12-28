@@ -49,6 +49,7 @@ jobs:
           blood build --release gltfcheck.main -o ./gltf-check
           ./gltf-check < fixtures/blender-shed.gltf
           base64 -d fixtures/blender-shed.glb.b64 | ./gltf-check
+          python3 tests/gltf_cli.py
       - name: Test a separate consumer against the documented Git revision
         run: |
           cp -R examples/consumer "$RUNNER_TEMP/consumer"

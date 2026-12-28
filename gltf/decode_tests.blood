@@ -67,3 +67,18 @@ test "no truncated GLB prefix is accepted" {
     let data = interleaved()
     for n in 0u64..data.len() { assert rejected(data.view_range(0, n)) }
 }
+
+test "caller-provided binary data is used only with a separate buffer" {
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36,\"uri\":\"triangle.bin\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]}"
+    let data = std.enc.base64_decode_vec("AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA", .Standard)?
+    let model = zgltf.decode_pair(json, data)?
+    assert model.triangles == 1 && model.primitives[0].positions[1].x == 1.0
+    assert rejected(json)
+    let mismatch = try {
+        let _ = zgltf.decode_pair(json, data[0..35])?
+        false
+    } catch {
+        zgltf.Problem { .. } => true,
+    }
+    assert mismatch
+}
