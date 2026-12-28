@@ -38,7 +38,20 @@ jobs:
           blood check
           blood test --engine vm
           blood test --engine native --release
-      - name: Build the inspector
+      - name: Build and exercise obj-check
         run: |
           blood build --release inspect.main -o ./obj-check
-          ./obj-check < fixtures/pyramid.obj
+          python3 tests/cli.py
+      - name: Bundle the tested binary and example models
+        run: |
+          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY
+          sha256sum obj-check-linux-x86_64.tar.gz > obj-check-linux-x86_64.tar.gz.sha256
+          sha256sum --check obj-check-linux-x86_64.tar.gz.sha256
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: obj-check-linux-x86_64
+          path: |
+            obj-check-linux-x86_64.tar.gz
+            obj-check-linux-x86_64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
