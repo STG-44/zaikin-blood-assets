@@ -1,0 +1,106 @@
+namespace zobj
+
+priv fn number(token: str, line: u64) -> f32 fails { Problem } {
+    if token.len() > 64 { fail Problem { line, reason: "coordinate token too long" } }
+    let value = std.num.parse_f32(token) ?? std.f32.NAN
+    if !value.is_finite() { fail Problem { line, reason: "expected a finite coordinate" } }
+    value
+}
+
+// Compare against the bounded stream length before arithmetic on untrusted indices.
+// In particular, never negate the minimum signed integer.
+priv fn resolve(token: str, size: u64, line: u64) -> u64 fails { Problem } {
+    let n = std.num.parse_i64(token) ?? 0i64
+    let count = size.to_i64()
+    if n == 0 || n > count || n < -count {
+        fail Problem { line, reason: "invalid or out-of-range OBJ index" }
+    }
+    if n < 0 { (count + n).to_u64() } else { n.to_u64() - 1 }
+}
+
+priv fn corner(token: str, mesh: Mesh, line: u64) -> Corner fails { Problem } {
+    if token.len() > 96 { fail Problem { line, reason: "corner token too long" } }
+    let fields = token.split("/")
+    if fields.len() > 3 || fields[fields.len() - 1].is_empty() {
+        fail Problem { line, reason: "malformed face corner" }
+    }
+    let c = Corner { v: resolve(fields[0], mesh.positions.len(), line)? }
+    if fields.len() >= 2 && !fields[1].is_empty() {
+        c.vt = .Some(resolve(fields[1], mesh.uvs.len(), line)?)
+    }
+    if fields.len() == 3 {
+        c.vn = .Some(resolve(fields[2], mesh.normals.len(), line)?)
+    }
+    c
+}
+
+priv fn face_normal(positions: [zmath.Vec3], corners: [Corner]) -> Option<zmath.Vec3> {
+    zmath.polygon_normal_by(corners) { c => positions[c.v] }
+}
+
+priv fn add_face(mut mesh: Mesh, words: Vec<str>, line: u64) fails { Problem } {
+    let count = words.len() - 1
+    let first = mesh.corners.len()
+    if count < 3 { fail Problem { line, reason: "face requires at least three corners" } }
+    if count > MAX_FACE || count > MAX_CORNERS - first {
+        fail Problem { line, reason: "corner limit exceeded" }
+    }
+    for i in 1u64..words.len() {
+        let c = corner(words[i], mesh, line)?
+        if i > 1 {
+            let start = mesh.corners[first]
+            if (c.vt is .None) != (start.vt is .None) || (c.vn is .None) != (start.vn is .None) {
+                fail Problem { line, reason: "mixed corner formats in one face" }
+            }
+        }
+        mesh.corners.push(c)
+    }
+    let normal = face_normal(mesh.positions[0..mesh.positions.len()], mesh.corners[first..first + count])
+    mesh.faces.push(Face { first, count, line, geometric_normal: normal })
+}
+
+priv fn record(mut mesh: Mesh, raw: str, line: u64) fails { Problem } {
+    let end = raw.find("#") ?? raw.len()
+    let words = std.text.split_whitespace(raw[0..end])
+    if words.is_empty() { return }
+    let op = words[0]
+    if op == "v" || op == "vn" {
+        if words.len() != 4 { fail Problem { line, reason: "expected three coordinates" } }
+        let p = zmath.Vec3.new(number(words[1], line)?, number(words[2], line)?, number(words[3], line)?)
+        if op == "v" {
+            if mesh.positions.len() >= MAX_ATTRIBUTES { fail Problem { line, reason: "position limit exceeded" } }
+            mesh.positions.push(p)
+        } else {
+            if mesh.normals.len() >= MAX_ATTRIBUTES { fail Problem { line, reason: "normal limit exceeded" } }
+            mesh.normals.push(p)
+        }
+    } else if op == "vt" {
+        if words.len() != 3 { fail Problem { line, reason: "expected two UV coordinates" } }
+        if mesh.uvs.len() >= MAX_ATTRIBUTES { fail Problem { line, reason: "UV limit exceeded" } }
+        mesh.uvs.push(zmath.Vec2.new(number(words[1], line)?, number(words[2], line)?))
+    } else if op == "f" {
+        add_face(mut mesh, words, line)?
+    } else if op == "o" || op == "g" || op == "s" || op == "usemtl" || op == "mtllib" {
+        // Geometry only. Never open paths from the input.
+        return
+    } else {
+        fail Problem { line, reason: "unsupported OBJ record" }
+    }
+}
+
+/// Parse UTF-8 geometry. Zero-area faces remain available for diagnostics.
+pub fn decode(text: str) -> Mesh fails { Problem } {
+    if text.len() > MAX_BYTES { fail Problem { line: 0, reason: "input exceeds 16 MiB" } }
+    let mesh = Mesh {}
+    let start = 0u64
+    let line = 1u64
+    while start < text.len() {
+        let end = text.find_from("\n", start) ?? text.len()
+        if end - start > MAX_LINE { fail Problem { line, reason: "line exceeds 16384 bytes" } }
+        record(mut mesh, text[start..end], line)?
+        start = end + 1
+        line += 1
+    }
+    if mesh.faces.is_empty() { fail Problem { line: 0, reason: "no faces in input" } }
+    mesh
+}

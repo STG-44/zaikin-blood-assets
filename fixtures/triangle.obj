@@ -1,0 +1,5 @@
+# CCW in the XY plane, geometric normal +Z
+v 0 0 0
+v 2 0 0
+v 0 1 0
+f 1 2 3

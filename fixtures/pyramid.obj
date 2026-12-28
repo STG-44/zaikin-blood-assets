@@ -1,0 +1,17 @@
+# Five shared vertices, four triangular sides, one quad base.
+# Axis +Y is up. A material declaration is intentionally left unresolved.
+mtllib example.mtl
+o pyramid
+v -1 0 -1
+v 1 0 -1
+v 1 0 1
+v -1 0 1
+v 0 2 0
+g sides
+s off
+f 1 5 2
+f 2 5 3
+f 3 5 4
+f 4 5 1
+g base
+f 1 2 3 4
