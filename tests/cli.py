@@ -36,6 +36,7 @@ def grid(n):
 
 if __name__ == "__main__":
     fixture("triangle", 0, counts(3, 0, 0, 1, 3))
+    fixture("blender-shed", 0, counts(10, 15, 7, 7, 30))
     fixture("pyramid", 0, counts(5, 0, 0, 5, 16))
     fixture("thin", 0, counts(3, 0, 0, 1, 3))
     fixture("collinear-start", 0, counts(5, 5, 1, 1, 5))
@@ -52,3 +53,10 @@ if __name__ == "__main__":
           b"".join(f"line {i}: face has no geometric normal\n".encode()
                    for i in range(2, 12)))
     check("80x80 grid", "".join(grid(80)).encode(), 0, counts(6561, 0, 0, 6400, 25600))
+    triangle = (Path("fixtures") / "triangle.obj").read_bytes()
+    comment = b"#" * 16384 + b"\n"
+    padding, tail = divmod(2**24 - len(triangle), len(comment))
+    check("exact byte and line limits", comment * padding + triangle + b"#" * tail,
+          0, counts(3, 0, 0, 1, 3))
+    check("UTF-8 names and comments", "o Дом\n# крыша\n".encode() + triangle,
+          0, counts(3, 0, 0, 1, 3))
