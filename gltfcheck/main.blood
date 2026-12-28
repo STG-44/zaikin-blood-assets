@@ -1,0 +1,18 @@
+namespace gltfcheck
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let raw = std.sys.Stdio.read_all_bytes(zgltf.MAX_BYTES)?
+        let model = zgltf.decode(raw.view_of())?
+        for p in model.primitives {
+            if p.degenerate != 0 {
+                std.sys.Stdio.eprintln("mesh ${p.mesh} primitive ${p.number}: ${p.degenerate} degenerate triangles")
+            }
+        }
+        std.sys.Stdio.write_out("meshes=${model.mesh_count} primitives=${model.primitives.len()} vertices=${model.vertices} triangles=${model.triangles} degenerate=${model.degenerate}\n")?
+        if model.degenerate == 0 { 0 } else { 3 }
+    } catch {
+        zgltf.Problem { reason } => { std.sys.Stdio.eprintln("glTF: $reason"); 2 },
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("I/O error or input exceeds 16 MiB"); 1 },
+    }
+}

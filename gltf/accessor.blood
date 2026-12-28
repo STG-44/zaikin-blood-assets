@@ -1,0 +1,76 @@
+namespace zgltf
+
+@derive(Copy)
+priv struct Stream {
+    offset: u64,
+    stride: u64,
+    count: u64,
+    component: u64,
+}
+
+priv fn stream(root: std.json.DocNode, size: u64, id: u64, shape: str) -> Stream fails { Problem } {
+    let a = item(field(root, "accessors")?, id)?
+    if a.get("sparse") is .Some(_) { fail Problem { reason: "sparse accessors are unsupported" } }
+    if a.get("normalized") is .Some(n) {
+        if n.as_bool() != .Some(false) { fail Problem { reason: "normalized accessors are unsupported" } }
+    }
+    if field(a, "type")?.as_str() != .Some(shape) { fail Problem { reason: "expected $shape accessor" } }
+    let component = required(a, "componentType")?
+    let count = required(a, "count")?
+    let index = shape == "SCALAR"
+    let width = 4u64
+    let element = if shape == "VEC3" { 12u64 } else { 8u64 }
+    if index {
+        if component == 5121 { width = 1 }
+        else if component == 5123 { width = 2 }
+        else if component != 5125 { fail Problem { reason: "expected unsigned index component" } }
+        element = width
+    } else if component != 5126 { fail Problem { reason: "expected FLOAT vertex attribute" } }
+    let view = item(field(root, "bufferViews")?, required(a, "bufferView")?)?
+    if required(view, "buffer")? != 0 { fail Problem { reason: "bufferView references unknown buffer" } }
+    let base = optional(view, "byteOffset", 0)?
+    let length = required(view, "byteLength")?
+    let local = optional(a, "byteOffset", 0)?
+    if base > size || length > size - base { fail Problem { reason: "bufferView exceeds buffer" } }
+    if base % width != 0 || local % width != 0 { fail Problem { reason: "misaligned accessor" } }
+    let stride = element
+    if view.get("byteStride") is .Some(v) {
+        stride = bounded(v, "byteStride")?
+        if index || stride < element || stride > 252 || stride % 4 != 0 {
+            fail Problem { reason: "invalid byteStride" }
+        }
+    }
+    // This division avoids multiplying a hostile count by the stride.
+    if count == 0 || local > length || element > length - local ||
+        count - 1 > (length - local - element) / stride {
+        fail Problem { reason: "accessor exceeds bufferView or has zero count" }
+    }
+    Stream { offset: base + local, stride, count, component }
+}
+
+priv fn scalar(data: [u8], at: u64) -> f32 fails { Problem } {
+    let v = std.f32.from_bits(std.bytes.load_u32_le(data, at))
+    if !v.is_finite() { fail Problem { reason: "non-finite vertex attribute" } }
+    v
+}
+
+priv fn vector(data: [u8], at: u64) -> zmath.Vec3 fails { Problem } {
+    zmath.Vec3.new(scalar(data, at)?, scalar(data, at + 4)?, scalar(data, at + 8)?)
+}
+
+priv fn read_index(data: [u8], s: Stream, i: u64, limit: u64) -> u64 fails { Problem } {
+    let at = s.offset + i * s.stride
+    let value = 0u64
+    let restart = 4294967295u64
+    if s.component == 5121 {
+        value = data[at].to_u64()
+        restart = 255
+    } else if s.component == 5123 {
+        value = std.bytes.load_u16_le(data, at).to_u64()
+        restart = 65535
+    } else {
+        value = word(data, at)
+    }
+    if value == restart || value >= limit { fail Problem { reason: "invalid triangle index $value" } }
+    value
+}

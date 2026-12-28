@@ -1,9 +1,9 @@
-name: OBJ parser and CLI
+name: OBJ and glTF mesh checks
 on:
   push:
-    branches: [main]
+    branches: [main, feat/gltf-geometry]
   pull_request:
-    branches: [main]
+    branches: [main, feat/obj-inspector]
 
 permissions:
   contents: read
@@ -44,6 +44,11 @@ jobs:
         run: |
           blood build --release inspect.main -o ./obj-check
           python3 tests/cli.py
+      - name: Build and exercise gltf-check
+        run: |
+          blood build --release gltfcheck.main -o ./gltf-check
+          ./gltf-check < fixtures/blender-shed.gltf
+          base64 -d fixtures/blender-shed.glb.b64 | ./gltf-check
       - name: Test a separate consumer against the documented Git revision
         run: |
           cp -R examples/consumer "$RUNNER_TEMP/consumer"

@@ -1,0 +1,89 @@
+namespace zgltf
+
+/// One TRIANGLES primitive. Indices are local to this primitive, even across meshes.
+pub struct Primitive {
+    pub mesh: u64,
+    pub number: u64,
+    pub positions: Vec<zmath.Vec3> = [],
+    pub normals: Vec<zmath.Vec3> = [],
+    pub uvs: Vec<zmath.Vec2> = [],
+    pub indices: Vec<u64> = [],
+    pub degenerate: u64 = 0,
+}
+
+pub struct Asset {
+    pub mesh_count: u64,
+    pub primitives: Vec<Primitive> = [],
+    pub vertices: u64 = 0,
+    pub triangles: u64 = 0,
+    pub degenerate: u64 = 0,
+}
+
+priv fn add_primitive(mut asset: Asset, root: std.json.DocNode, p: std.json.DocNode, data: [u8], mesh: u64, number: u64) fails { Problem } {
+    if optional(p, "mode", 4)? != 4 { fail Problem { reason: "only TRIANGLES mode is supported" } }
+    if p.get("targets") is .Some(_) { fail Problem { reason: "morph targets are unsupported" } }
+    let attrs = field(p, "attributes")?
+    let pos = stream(root, data.len(), required(attrs, "POSITION")?, "VEC3")?
+    if pos.count > 500000 - asset.vertices { fail Problem { reason: "vertex limit exceeded" } }
+    let part = Primitive { mesh, number }
+    let n = pos.count
+    let indices: Option<Stream> = .None
+    if p.get("indices") is .Some(id) {
+        let src = stream(root, data.len(), bounded(id, "indices")?, "SCALAR")?
+        n = src.count
+        indices = .Some(src)
+    }
+    if n % 3 != 0 || n / 3 > 500000 - asset.triangles {
+        fail Problem { reason: "incomplete triangle or triangle limit exceeded" }
+    }
+    if attrs.get("NORMAL") is .Some(id) {
+        let s = stream(root, data.len(), bounded(id, "NORMAL")?, "VEC3")?
+        if s.count != pos.count { fail Problem { reason: "NORMAL count mismatch" } }
+        for i in 0u64..s.count { part.normals.push(vector(data, s.offset + i * s.stride)?) }
+    }
+    if attrs.get("TEXCOORD_0") is .Some(id) {
+        let s = stream(root, data.len(), bounded(id, "TEXCOORD_0")?, "VEC2")?
+        if s.count != pos.count { fail Problem { reason: "TEXCOORD_0 count mismatch" } }
+        for i in 0u64..s.count {
+            let at = s.offset + i * s.stride
+            part.uvs.push(zmath.Vec2.new(scalar(data, at)?, scalar(data, at + 4)?))
+        }
+    }
+    for i in 0u64..pos.count { part.positions.push(vector(data, pos.offset + i * pos.stride)?) }
+    for i in 0u64..n {
+        if indices is .Some(src) { part.indices.push(read_index(data, src, i, pos.count)?) }
+        else { part.indices.push(i) }
+    }
+    let first = 0u64
+    while first < n {
+        let normal = zmath.polygon_normal_by(part.indices[first..first + 3]) { k => part.positions[k] }
+        if normal is .None { part.degenerate += 1 }
+        first += 3
+    }
+    asset.vertices += pos.count
+    asset.triangles += n / 3
+    asset.degenerate += part.degenerate
+    asset.primitives.push(move part)
+}
+
+priv fn geometry(root: std.json.DocNode, data: [u8]) -> Asset fails { Problem } {
+    let meshes = field(root, "meshes")?
+    let accessors = field(root, "accessors")?
+    let views = field(root, "bufferViews")?
+    if !meshes.is_array() || meshes.len() == 0 || meshes.len() > 1024 ||
+        !accessors.is_array() || !views.is_array() || accessors.len() > 4096 || views.len() > 4096 {
+        fail Problem { reason: "invalid or excessive mesh, accessor or view list" }
+    }
+    let asset = Asset { mesh_count: meshes.len() }
+    for m in 0u64..meshes.len() {
+        let node = item(meshes, m)?
+        let parts = field(node, "primitives")?
+        if !parts.is_array() || parts.len() == 0 || parts.len() > 1024 - asset.primitives.len() {
+            fail Problem { reason: "empty or excessive primitive list" }
+        }
+        for i in 0u64..parts.len() {
+            add_primitive(mut asset, root, item(parts, i)?, data, m, i)?
+        }
+    }
+    asset
+}
