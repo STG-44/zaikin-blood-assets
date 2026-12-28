@@ -1,0 +1,8 @@
+Package {
+    name: "zobj"
+    src: "."
+    caps: []
+    deps: [
+        Dep { name: "zmath", source: .Git { url: "https://github.com/STG-44/zaikin-blood-math.git", rev: "34827f6b19c31c0261d9b92c7ac79513a6d49710" } }
+    ]
+}

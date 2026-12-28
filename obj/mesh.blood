@@ -1,0 +1,36 @@
+namespace zobj
+
+pub const MAX_BYTES: u64 = 16777216
+pub const MAX_LINE: u64 = 16384
+pub const MAX_ATTRIBUTES: u64 = 500000
+pub const MAX_CORNERS: u64 = 1500000
+pub const MAX_FACE: u64 = 1024
+
+/// A one-based source line, or zero for a whole-file error.
+@derive(Show)
+pub struct Problem { pub line: u64, pub reason: str }
+
+/// All three indices use their own zero-based attribute stream.
+@derive(Copy)
+pub struct Corner {
+    pub v: u64,
+    pub vt: Option<u64> = .None,
+    pub vn: Option<u64> = .None,
+}
+
+/// A range of corners in file order. geometric_normal is independent of authored vn.
+@derive(Copy)
+pub struct Face {
+    pub first: u64,
+    pub count: u64,
+    pub line: u64,
+    pub geometric_normal: Option<zmath.Vec3>,
+}
+
+pub struct Mesh {
+    pub positions: Vec<zmath.Vec3> = [],
+    pub uvs: Vec<zmath.Vec2> = [],
+    pub normals: Vec<zmath.Vec3> = [],
+    pub corners: Vec<Corner> = [],
+    pub faces: Vec<Face> = [],
+}

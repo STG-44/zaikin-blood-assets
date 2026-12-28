@@ -1,0 +1,26 @@
+namespace inspect
+
+/// Read standard input only. Exit 3 distinguishes a mesh with bad faces from a parse failure.
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    try {
+        let bytes = std.sys.Stdio.read_all_bytes(zobj.MAX_BYTES)?
+        let mesh = zobj.decode(bytes.to_str()?)?
+        let bad = 0u64
+        for face in mesh.faces {
+            if face.geometric_normal is .None {
+                if bad < 10 { std.sys.Stdio.eprintln("line ${face.line}: face has no geometric normal") }
+                bad += 1
+            }
+        }
+        std.sys.Stdio.write_out("positions=${mesh.positions.len()} uvs=${mesh.uvs.len()} normals=${mesh.normals.len()} faces=${mesh.faces.len()} corners=${mesh.corners.len()} degenerate=$bad\n")?
+        if bad == 0 { 0 } else { 3 }
+    } catch {
+        zobj.Problem { line, reason } => {
+            if line == 0 { std.sys.Stdio.eprintln("OBJ: $reason") }
+            else { std.sys.Stdio.eprintln("line $line: $reason") }
+            2
+        },
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("input is not valid UTF-8"); 2 },
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("I/O error or input exceeds 16 MiB"); 1 },
+    }
+}
