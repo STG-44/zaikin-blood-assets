@@ -1,7 +1,7 @@
 name: OBJ parser and CLI
 on:
   push:
-    branches: [main, feat/obj-inspector]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -48,13 +48,17 @@ jobs:
         run: |
           cp -R examples/consumer "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"
-          blood pkg lock
-          cat package.lock
+          cp package.lock "$RUNNER_TEMP/expected.lock"
+          blood pkg fetch
+          cmp package.lock "$RUNNER_TEMP/expected.lock"
           blood check
           blood test --engine vm
       - name: Bundle the tested binary and example models
         run: |
-          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY
+          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY examples/consumer tools/export_shed.py
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf obj-check-linux-x86_64.tar.gz -C "$RUNNER_TEMP/unpacked"
+          (cd "$RUNNER_TEMP/unpacked" && ./obj-check < fixtures/blender-shed.obj)
           sha256sum obj-check-linux-x86_64.tar.gz > obj-check-linux-x86_64.tar.gz.sha256
           sha256sum --check obj-check-linux-x86_64.tar.gz.sha256
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

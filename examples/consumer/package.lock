@@ -1,0 +1,20 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "zmath"
+      url: "https://github.com/STG-44/zaikin-blood-math.git"
+      version: "0.1.0"
+      commit: "34827f6b19c31c0261d9b92c7ac79513a6d49710"
+      hash: "blake3:bb4c70a6147e299eed03c651958920fc3ee9e22c2e9fe0f241347bcfa698a13a"
+    }
+    LockedDep {
+      name: "zobj"
+      url: "https://github.com/STG-44/zaikin-blood-assets.git"
+      version: "0.1.0"
+      commit: "7ad3141d53548afa56c260ae3f538fd147bde1c0"
+      hash: "blake3:45d6f3347a20de47f0c5b12f01d9e80895b963c6620aab9d0b90d1c9340acf79"
+      path: "obj"
+      deps: ["zmath"]
+    }
+  ]
+}
