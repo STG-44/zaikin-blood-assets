@@ -43,7 +43,7 @@ priv fn parse_doc(bytes: [u8]) -> std.json.Doc fails { Problem } {
     }
 }
 
-priv fn buffer(root: std.json.DocNode) -> std.json.DocNode from { root } fails { Problem } {
+priv fn validate(root: std.json.DocNode) fails { Problem } {
     let asset = field(root, "asset")?
     let version = field(asset, "version")?
     if version.as_str() != .Some("2.0") { fail Problem { reason: "expected glTF 2.0" } }
@@ -55,7 +55,6 @@ priv fn buffer(root: std.json.DocNode) -> std.json.DocNode from { root } fails {
     if buffers.len() != 1 { fail Problem { reason: "expected one buffer" } }
     let b = item(buffers, 0)?
     if required(b, "byteLength")? == 0 { fail Problem { reason: "buffer is empty" } }
-    b
 }
 
 priv fn payload(uri: str) -> Vec<u8> fails { Problem } {
@@ -96,7 +95,9 @@ priv fn glb(bytes: [u8]) -> Asset fails { Problem } {
     }
     let doc = parse_doc(bytes[20..second])?
     let root = doc.root()
-    let b = buffer(root)?
+    validate(root)?
+    let buffers = field(root, "buffers")?
+    let b = item(buffers, 0)?
     if b.get("uri") is .Some(_) { fail Problem { reason: "unexpected URI in GLB" } }
     let used = required(b, "byteLength")?
     if used > length || length - used > 3 { fail Problem { reason: "BIN size differs from buffer length" } }
@@ -112,7 +113,9 @@ pub fn decode(bytes: [u8]) -> Asset fails { Problem } {
     if std.bytes.starts_with(bytes, b"glTF") { return glb(bytes)? }
     let doc = parse_doc(bytes)?
     let root = doc.root()
-    let b = buffer(root)?
+    validate(root)?
+    let buffers = field(root, "buffers")?
+    let b = item(buffers, 0)?
     let uri = field(b, "uri")?
     let .Some(s) = uri.as_str() else { fail Problem { reason: "expected a data URI" } }
     let data = payload(s)?

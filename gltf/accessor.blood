@@ -14,7 +14,7 @@ priv fn stream(root: std.json.DocNode, size: u64, id: u64, shape: str) -> Stream
     if a.get("normalized") is .Some(n) {
         if n.as_bool() != .Some(false) { fail Problem { reason: "normalized accessors are unsupported" } }
     }
-    if field(a, "type")?.as_str() != .Some(shape) { fail Problem { reason: "expected $shape accessor" } }
+    if field(a, "type")?.as_str() != .Some(shape.clone()) { fail Problem { reason: "expected $shape accessor" } }
     let component = required(a, "componentType")?
     let count = required(a, "count")?
     let index = shape == "SCALAR"
