@@ -1,0 +1,19 @@
+namespace consumer
+
+/// Count front-facing polygons as seen from the positive Z axis.
+pub fn facing_positive_z(text: str) -> u64 fails { zobj.Problem } {
+    let mesh = zobj.decode(text)?
+    let count = 0u64
+    for face in mesh.faces {
+        if face.geometric_normal is .Some(n) {
+            if n.z > 0.0 { count += 1 }
+        }
+    }
+    count
+}
+
+test "opposite winding and a degenerate face" {
+    let source = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 3 2 1\nf 1 1 1"
+    let count = facing_positive_z(source)?
+    assert count == 1
+}

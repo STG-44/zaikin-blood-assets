@@ -44,6 +44,14 @@ jobs:
         run: |
           blood build --release inspect.main -o ./obj-check
           python3 tests/cli.py
+      - name: Test a separate consumer against the documented Git revision
+        run: |
+          cp -R examples/consumer "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          blood pkg lock
+          cat package.lock
+          blood check
+          blood test --engine vm
       - name: Bundle the tested binary and example models
         run: |
           tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY
