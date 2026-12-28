@@ -1,9 +1,9 @@
-name: OBJ parser and CLI
+name: OBJ and glTF mesh checks
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/obj-inspector]
 
 permissions:
   contents: read
@@ -44,6 +44,12 @@ jobs:
         run: |
           blood build --release inspect.main -o ./obj-check
           python3 tests/cli.py
+      - name: Build and exercise gltf-check
+        run: |
+          blood build --release gltfcheck.main -o ./gltf-check
+          ./gltf-check < fixtures/blender-shed.gltf
+          base64 -d fixtures/blender-shed.glb.b64 | ./gltf-check
+          python3 tests/gltf_cli.py
       - name: Test a separate consumer against the documented Git revision
         run: |
           cp -R examples/consumer "$RUNNER_TEMP/consumer"
@@ -53,12 +59,27 @@ jobs:
           cmp package.lock "$RUNNER_TEMP/expected.lock"
           blood check
           blood test --engine vm
+      - name: Test glTF as a standalone Git dependency
+        run: |
+          cp -R examples/gltf "$RUNNER_TEMP/gltf-client"
+          cd "$RUNNER_TEMP/gltf-client"
+          cp package.lock "$RUNNER_TEMP/gltf.lock"
+          blood pkg fetch
+          cmp package.lock "$RUNNER_TEMP/gltf.lock"
+          blood check
+          blood test --engine vm
       - name: Bundle the tested binary and example models
         run: |
-          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY examples/consumer tools/export_shed.py
+          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures/*.obj README.md GLTF.md LICENSE THIRD_PARTY examples/consumer tools/export_shed.py
           mkdir "$RUNNER_TEMP/unpacked"
           tar -xzf obj-check-linux-x86_64.tar.gz -C "$RUNNER_TEMP/unpacked"
           (cd "$RUNNER_TEMP/unpacked" && ./obj-check < fixtures/blender-shed.obj)
+          base64 -d fixtures/blender-shed.glb.b64 > fixtures/blender-shed.glb
+          tar -czf gltf-check-linux-x86_64.tar.gz gltf-check fixtures/blender-shed.glb fixtures/blender-shed.gltf GLTF.md LICENSE THIRD_PARTY tools/export_gltf.py examples/gltf
+          tar -xzf gltf-check-linux-x86_64.tar.gz -C "$RUNNER_TEMP/unpacked"
+          (cd "$RUNNER_TEMP/unpacked" && ./gltf-check < fixtures/blender-shed.glb)
+          sha256sum gltf-check-linux-x86_64.tar.gz > gltf-check-linux-x86_64.tar.gz.sha256
+          sha256sum --check gltf-check-linux-x86_64.tar.gz.sha256
           sha256sum obj-check-linux-x86_64.tar.gz > obj-check-linux-x86_64.tar.gz.sha256
           sha256sum --check obj-check-linux-x86_64.tar.gz.sha256
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -67,5 +88,13 @@ jobs:
           path: |
             obj-check-linux-x86_64.tar.gz
             obj-check-linux-x86_64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gltf-check-linux-x86_64
+          path: |
+            gltf-check-linux-x86_64.tar.gz
+            gltf-check-linux-x86_64.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14

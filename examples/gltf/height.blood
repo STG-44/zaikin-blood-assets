@@ -1,0 +1,21 @@
+namespace meshstats
+
+/// Use stored positions instead of trusting bounds in the JSON metadata.
+pub fn model_height(data: [u8]) -> f32 fails { zgltf.Problem } {
+    let asset = zgltf.decode(data)?
+    let low = asset.primitives[0].positions[0].y
+    let high = low
+    for primitive in asset.primitives {
+        for point in primitive.positions {
+            if point.y < low { low = point.y }
+            if point.y > high { high = point.y }
+        }
+    }
+    high - low
+}
+
+test "height in mesh-local coordinates" {
+    let input = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]}"
+    let h = model_height(input)?
+    assert h == 1.0
+}

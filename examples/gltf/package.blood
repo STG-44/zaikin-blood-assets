@@ -1,0 +1,15 @@
+Package {
+    name: "meshstats"
+    src: "."
+    caps: []
+    deps: [
+        Dep {
+            name: "zgltf"
+            source: .Git {
+                url: "https://github.com/STG-44/zaikin-blood-assets.git"
+                rev: "6988276f0d6ab19665e25ad18441ae3016015f56"
+                path: "gltf"
+            }
+        }
+    ]
+}

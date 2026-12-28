@@ -1,0 +1,84 @@
+namespace zgltf.tests
+
+priv const SIMPLE: str = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]}"
+
+priv fn rejected(input: [u8]) -> bool {
+    try {
+        let _ = zgltf.decode(input)?
+        false
+    } catch {
+        zgltf.Problem { .. } => true,
+    }
+}
+
+test "implicit indices retain positions and winding" {
+    let model = zgltf.decode(SIMPLE)?
+    assert model.mesh_count == 1 && model.primitives.len() == 1
+    let p = model.primitives[0]
+    assert p.mesh == 0 && p.number == 0
+    assert p.positions.len() == 3 && p.positions[1].x == 1.0 && p.positions[2].y == 1.0
+    assert p.indices.len() == 3 && p.indices[0] == 0 && p.indices[1] == 1 && p.indices[2] == 2
+    assert p.uvs.is_empty() && p.normals.is_empty()
+    assert model.triangles == 1 && model.degenerate == 0
+}
+
+test "empty and truncated input fail cleanly" {
+    assert rejected("")
+    assert rejected("glTF")
+    assert rejected("glTF0123456789012345")
+    assert rejected("{")
+    assert rejected("[]")
+}
+
+// Three interleaved positions, normals and UVs. The index view ends one byte before BIN padding.
+priv fn interleaved() -> std.bytes.Bytes {
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":99}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":96,\"byteStride\":32},{\"buffer\":0,\"byteOffset\":96,\"byteLength\":3}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[2,3,0]},{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":0,\"byteOffset\":24,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},{\"bufferView\":1,\"componentType\":5121,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3}]}]}  "
+    let bufdata = std.bytes.Bytes.with_capacity(1024)
+    bufdata.push_str("glTF")
+    bufdata.push_u32_le(2)
+    bufdata.push_u32_le((128 + json.len()).to_u32())
+    bufdata.push_u32_le(json.len().to_u32())
+    bufdata.push_str("JSON")
+    bufdata.push_str(json)
+    bufdata.push_u32_le(100)
+    bufdata.push_u32_le(0x004E4942)
+    let attributes: [f32; 24] = [
+        0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+        2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
+        0.0, 3.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0,
+    ]
+    for v in attributes { bufdata.push_u32_le(std.f32.to_bits(v)) }
+    bufdata.push_u32_le(0x00010002)
+    bufdata
+}
+
+test "GLB interleaving preserves attributes, order and padding boundaries" {
+    let data = interleaved()
+    let model = zgltf.decode(data.view_of())?
+    let p = model.primitives[0]
+    assert p.positions[1].x == 2.0 && p.positions[2].y == 3.0
+    assert p.normals.len() == 3 && p.normals[0].z == 1.0
+    assert p.uvs[1].x == 1.0 && p.uvs[2].y == 1.0
+    assert p.indices[0] == 2 && p.indices[1] == 0 && p.indices[2] == 1
+    assert p.degenerate == 0
+}
+
+test "no truncated GLB prefix is accepted" {
+    let data = interleaved()
+    for n in 0u64..data.len() { assert rejected(data.view_range(0, n)) }
+}
+
+test "caller-provided binary data is used only with a separate buffer" {
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36,\"uri\":\"triangle.bin\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]}"
+    let data = std.enc.base64_decode_vec("AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA", .Standard)?
+    let model = zgltf.decode_pair(json, data)?
+    assert model.triangles == 1 && model.primitives[0].positions[1].x == 1.0
+    assert rejected(json)
+    let mismatch = try {
+        let _ = zgltf.decode_pair(json, data[0..35])?
+        false
+    } catch {
+        zgltf.Problem { .. } => true,
+    }
+    assert mismatch
+}

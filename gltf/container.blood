@@ -1,0 +1,142 @@
+namespace zgltf
+
+pub const MAX_BYTES: u64 = 16777216
+priv const MAX_JSON: u64 = 4194304
+
+@derive(Show)
+pub struct Problem { pub reason: str }
+
+priv fn field(node: std.json.DocNode, key: str) -> std.json.DocNode from { node } fails { Problem } {
+    let .Some(value) = node.get(key) else { fail Problem { reason: "missing field $key" } }
+    value
+}
+
+priv fn item(array: std.json.DocNode, i: u64) -> std.json.DocNode from { array } fails { Problem } {
+    if !array.is_array() || i >= array.len() { fail Problem { reason: "array index out of bounds" } }
+    let .Some(value) = array.at(i) else { fail Problem { reason: "missing array item" } }
+    if !value.is_object() { fail Problem { reason: "expected object in array" } }
+    value
+}
+
+// Cap numbers before any arithmetic. Every supported length, count and offset fits this range.
+priv fn bounded(node: std.json.DocNode, key: str) -> u64 fails { Problem } {
+    let .Some(value) = node.as_u64() else { fail Problem { reason: "expected unsigned integer for $key" } }
+    if value > MAX_BYTES { fail Problem { reason: "value exceeds input limit for $key" } }
+    value
+}
+
+priv fn required(node: std.json.DocNode, key: str) -> u64 fails { Problem } {
+    bounded(field(node, key)?, key)?
+}
+
+priv fn optional(node: std.json.DocNode, key: str, fallback: u64) -> u64 fails { Problem } {
+    if node.get(key) is .Some(value) { return bounded(value, key)? }
+    fallback
+}
+
+priv fn parse_doc(bytes: [u8]) -> std.json.Doc fails { Problem } {
+    if bytes.len() > MAX_JSON { fail Problem { reason: "JSON exceeds 4 MiB" } }
+    try {
+        std.json.Doc.parse_bytes_with(bytes, std.json.ParseOptions { max_depth: 48 })?
+    } catch {
+        std.json.Bad { at, .. } => { fail Problem { reason: "invalid JSON at byte $at" } },
+    }
+}
+
+priv fn validate(root: std.json.DocNode) fails { Problem } {
+    let asset = field(root, "asset")?
+    let version = field(asset, "version")?
+    if version.as_str() != .Some("2.0") { fail Problem { reason: "expected glTF 2.0" } }
+    if asset.get("minVersion") is .Some(v) {
+        if v.as_str() != .Some("2.0") { fail Problem { reason: "unsupported minimum version" } }
+    }
+    if root.get("extensionsRequired") is .Some(_) { fail Problem { reason: "required extensions are unsupported" } }
+    let buffers = field(root, "buffers")?
+    if buffers.len() != 1 { fail Problem { reason: "expected one buffer" } }
+    let b = item(buffers, 0)?
+    if required(b, "byteLength")? == 0 { fail Problem { reason: "buffer is empty" } }
+}
+
+priv fn payload(uri: str) -> Vec<u8> fails { Problem } {
+    let raw = "data:application/octet-stream;base64,"
+    let gltf = "data:application/gltf-buffer;base64,"
+    let start = 0u64
+    if uri.starts_with(raw) { start = raw.len() }
+    else if uri.starts_with(gltf) { start = gltf.len() }
+    else { fail Problem { reason: "expected an embedded base64 buffer, external URIs are disabled" } }
+    try {
+        std.enc.base64_decode_vec(uri[start..uri.len()], .Standard)?
+    } catch {
+        std.Malformed { .. } => { fail Problem { reason: "invalid base64 buffer" } },
+    }
+}
+
+priv fn word(bytes: [u8], at: u64) -> u64 {
+    std.bytes.load_u32_le(bytes, at).to_u64()
+}
+
+priv fn glb(bytes: [u8]) -> Asset fails { Problem } {
+    let size = bytes.len()
+    if size < 20 || word(bytes, 4) != 2 || word(bytes, 8) != size {
+        fail Problem { reason: "invalid GLB header or file length" }
+    }
+    let json_len = word(bytes, 12)
+    if word(bytes, 16) != 0x4E4F534A || json_len % 4 != 0 || json_len > size - 20 {
+        fail Problem { reason: "invalid GLB JSON chunk" }
+    }
+    let second = 20 + json_len
+    if size - second < 8 || word(bytes, second + 4) != 0x004E4942 {
+        fail Problem { reason: "expected a GLB BIN chunk" }
+    }
+    let start = second + 8
+    let length = word(bytes, second)
+    if length % 4 != 0 || length != size - start {
+        fail Problem { reason: "invalid BIN chunk length or extra chunks" }
+    }
+    let doc = parse_doc(bytes[20..second])?
+    let root = doc.root()
+    validate(root)?
+    let buffers = field(root, "buffers")?
+    let b = item(buffers, 0)?
+    if b.get("uri") is .Some(_) { fail Problem { reason: "unexpected URI in GLB" } }
+    let used = required(b, "byteLength")?
+    if used > length || length - used > 3 { fail Problem { reason: "BIN size differs from buffer length" } }
+    for i in start + used..size {
+        if bytes[i] != 0 { fail Problem { reason: "nonzero BIN padding" } }
+    }
+    geometry(root, bytes[start..start + used])?
+}
+
+/// Decode raw mesh primitives in local coordinates. No network or filesystem access.
+pub fn decode(bytes: [u8]) -> Asset fails { Problem } {
+    if bytes.len() > MAX_BYTES { fail Problem { reason: "input exceeds 16 MiB" } }
+    if std.bytes.starts_with(bytes, b"glTF") { return glb(bytes)? }
+    let doc = parse_doc(bytes)?
+    let root = doc.root()
+    validate(root)?
+    let buffers = field(root, "buffers")?
+    let b = item(buffers, 0)?
+    let uri = field(b, "uri")?
+    let .Some(s) = uri.as_str() else { fail Problem { reason: "expected a data URI" } }
+    let data = payload(s)?
+    if data.len() != required(b, "byteLength")? { fail Problem { reason: "data URI length mismatch" } }
+    geometry(root, data)?
+}
+
+/// Decode a separate .gltf and its one .bin supplied by the caller.
+/// The URI is metadata only. The caller selects both sources and owns their lifetime.
+pub fn decode_pair(json: [u8], data: [u8]) -> Asset fails { Problem } {
+    if data.len() > MAX_BYTES { fail Problem { reason: "binary input exceeds 16 MiB" } }
+    let doc = parse_doc(json)?
+    let root = doc.root()
+    validate(root)?
+    let buffers = field(root, "buffers")?
+    let b = item(buffers, 0)?
+    let uri = field(b, "uri")?
+    let .Some(name) = uri.as_str() else { fail Problem { reason: "expected external buffer name" } }
+    if name.is_empty() || name.starts_with("data:") {
+        fail Problem { reason: "expected a separate buffer" }
+    }
+    if required(b, "byteLength")? != data.len() { fail Problem { reason: "separate buffer length mismatch" } }
+    geometry(root, data)?
+}
