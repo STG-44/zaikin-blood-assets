@@ -29,12 +29,16 @@ jobs:
           tar -xzf blood.tar.gz -C toolchain
           chmod +x toolchain/blood
           echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
-      - name: Resolve packages and build
+      - name: Fetch locked packages and run parser tests
         run: |
           clang --version
           blood --version
-          blood pkg lock
-          cat package.lock
+          blood pkg fetch
+          git diff --exit-code -- package.lock
           blood check
+          blood test --engine vm
+          blood test --engine native --release
+      - name: Build the inspector
+        run: |
           blood build --release inspect.main -o ./obj-check
-          ./obj-check < fixtures/triangle.obj
+          ./obj-check < fixtures/pyramid.obj

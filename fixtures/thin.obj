@@ -1,0 +1,5 @@
+# Integer double area = 1. A rounded f32 determinant can erase this face.
+v 0 0 0
+v 8193 8192 0
+v 8194 8193 0
+f -3 -2 -1
