@@ -59,6 +59,14 @@ jobs:
           cmp package.lock "$RUNNER_TEMP/expected.lock"
           blood check
           blood test --engine vm
+      - name: Test glTF as a standalone Git dependency
+        run: |
+          cp -R examples/gltf "$RUNNER_TEMP/gltf-client"
+          cd "$RUNNER_TEMP/gltf-client"
+          blood pkg lock
+          cat package.lock
+          blood check
+          blood test --engine vm
       - name: Bundle the tested binary and example models
         run: |
           tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY examples/consumer tools/export_shed.py

@@ -79,6 +79,11 @@ def run_tests():
     check("degenerate", with_bytes(DATA[:960] + bytes(6) + DATA[966:]),
           3, "mesh 0 primitive 0: 1 degenerate", (1, 1, 30, 16, 1))
 
+    # Distinct indices can still refer to the same position on a UV seam.
+    seam = with_bytes(DATA[:960] + struct.pack("<3H", 2, 0, 1) + DATA[966:])
+    check("coincident positions", seam, 3, "mesh 0 primitive 0: 1 degenerate",
+          (1, 1, 30, 16, 1))
+
     prim = ["meshes", 0, "primitives", 0]
     variants = [
         (["asset", "version"], "1.0", "glTF 2.0"),
@@ -116,7 +121,7 @@ def run_tests():
     # Exercise all index widths, including the reserved restart values.
     for component, fmt in [(5121, "B"), (5123, "H"), (5125, "I")]:
         for bad in (False, True):
-            indices = [2, 0, 1]
+            indices = list(struct.unpack_from("<3H", DATA, 960))
             if bad:
                 indices[0] = 2 ** (8 * struct.calcsize(fmt)) - 1
             packed = struct.pack("<3" + fmt, *indices)
