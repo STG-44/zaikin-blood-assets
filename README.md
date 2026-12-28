@@ -1,12 +1,16 @@
 # ZAIKIN Blood Assets
 
-Check a Wavefront OBJ before it reaches a renderer. **obj-check** reports broken vertex references
-and faces without a usable geometric normal. **zobj** gives Blood programs the indexed mesh
-with source line numbers, independent UV and normal streams and the original polygon winding.
+Check a model before importing it into a renderer, or use the Blood packages directly.
+Both command-line tools read stdin, report broken geometry and work without a GPU.
 
-Experimental, independent community project. The first supported subset is static polygon geometry.
+| Format | Library | Tool | Start here |
+| --- | --- | --- | --- |
+| Wavefront OBJ | `zobj` | `obj-check` | [OBJ quick start](#check-an-obj-without-installing-blood) |
+| glTF 2.0 / GLB | `zgltf` | `gltf-check` | [glTF guide and sample](GLTF.md) |
 
-## Check a model without installing Blood
+Experimental, independent community project. The packages load static geometry in local coordinates.
+
+## Check an OBJ without installing Blood
 
 Use a Linux x86-64-v3 machine. CI builds and runs the executable on Ubuntu 24.04.
 Sign in to GitHub, open a successful [Actions run](https://github.com/STG-44/zaikin-blood-assets/actions)
@@ -61,7 +65,7 @@ blood build --release inspect.main -o ./obj-check
 ./obj-check < fixtures/pyramid.obj
 ```
 
-## Use the library from Blood
+## Use zobj from Blood
 
 In your package manifest, add the following entry to `deps`. The `path` selects the library
 inside this workspace. Run `blood pkg lock` when you first add it and commit your lockfile.
@@ -121,10 +125,10 @@ Input limits are 16 MiB total, 16,384 bytes per line before LF (including a CR i
 entries. Each face allows 1,024 corners, with 1,500,000 corners total. These are input bounds.
 The decoded arrays and intermediate buffers require additional memory.
 
-## Reproduce the tests
+## Reproduce the OBJ tests
 
 Run from the root after building the CLI. The command-line tests need Python 3.10+ and use its standard library.
-The [workflow](.github/workflows/obj.yml) sets `BLOOD_CPU=x86-64-v3` and verifies both lockfiles.
+The [workflow](.github/workflows/obj.yml) sets `BLOOD_CPU=x86-64-v3` and verifies the package lockfiles. See the [glTF guide](GLTF.md) for its CLI tests.
 
 ```sh
 blood test --engine vm
@@ -142,8 +146,7 @@ This overwrites only the shed fixture. Blender is optional for normal tests.
 
 A useful bug report includes a minimal redistributable OBJ, the exporter and version, the expected
 result and the exact diagnostic. Remove confidential geometry and paths before sharing. For new formats,
-please include valid and invalid files with their expected behavior. Planned work includes validating
-glTF/GLB containers, then loading indexed primitives.
+please include valid and invalid files with their expected behavior. The [glTF subset](GLTF.md) lists the current geometry limits.
 
 [ZAIKIN Blood Math](https://github.com/STG-44/zaikin-blood-math) · [ZAIKIN Blood Benchmarks](https://github.com/STG-44/zaikin-blood-benchmarks) · [ZAIKIN Blood ECS](https://github.com/STG-44/zaikin-blood-ecs) · [ZAIKIN Blood Vulkan](https://github.com/STG-44/zaikin-blood-vulkan) · [ZAIKIN Blood Physics](https://github.com/STG-44/zaikin-blood-physics) · [ZAIKIN Blood Engine](https://github.com/STG-44/zaikin-blood-engine).
 

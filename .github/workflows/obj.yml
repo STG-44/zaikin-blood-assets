@@ -1,7 +1,7 @@
 name: OBJ and glTF mesh checks
 on:
   push:
-    branches: [main, feat/gltf-geometry]
+    branches: [main]
   pull_request:
     branches: [main, feat/obj-inspector]
 
@@ -63,18 +63,19 @@ jobs:
         run: |
           cp -R examples/gltf "$RUNNER_TEMP/gltf-client"
           cd "$RUNNER_TEMP/gltf-client"
-          blood pkg lock
-          cat package.lock
+          cp package.lock "$RUNNER_TEMP/gltf.lock"
+          blood pkg fetch
+          cmp package.lock "$RUNNER_TEMP/gltf.lock"
           blood check
           blood test --engine vm
       - name: Bundle the tested binary and example models
         run: |
-          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures README.md LICENSE THIRD_PARTY examples/consumer tools/export_shed.py
+          tar -czf obj-check-linux-x86_64.tar.gz obj-check fixtures/*.obj README.md GLTF.md LICENSE THIRD_PARTY examples/consumer tools/export_shed.py
           mkdir "$RUNNER_TEMP/unpacked"
           tar -xzf obj-check-linux-x86_64.tar.gz -C "$RUNNER_TEMP/unpacked"
           (cd "$RUNNER_TEMP/unpacked" && ./obj-check < fixtures/blender-shed.obj)
           base64 -d fixtures/blender-shed.glb.b64 > fixtures/blender-shed.glb
-          tar -czf gltf-check-linux-x86_64.tar.gz gltf-check fixtures/blender-shed.glb fixtures/blender-shed.gltf README.md LICENSE THIRD_PARTY tools/export_gltf.py
+          tar -czf gltf-check-linux-x86_64.tar.gz gltf-check fixtures/blender-shed.glb fixtures/blender-shed.gltf GLTF.md LICENSE THIRD_PARTY tools/export_gltf.py examples/gltf
           tar -xzf gltf-check-linux-x86_64.tar.gz -C "$RUNNER_TEMP/unpacked"
           (cd "$RUNNER_TEMP/unpacked" && ./gltf-check < fixtures/blender-shed.glb)
           sha256sum gltf-check-linux-x86_64.tar.gz > gltf-check-linux-x86_64.tar.gz.sha256
